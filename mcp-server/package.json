@@ -1,6 +1,6 @@
 {
   "name": "rive-vscode-mcp-server",
-  "version": "1.2.11",
+  "version": "1.2.12",
   "description": "MCP tools for Rive .riv files: discover files under RIVE_MCP_ROOT, inspect metadata, compare two assets, and export one artboard as JSON for AI-assisted design and implementation.",
   "type": "module",
   "files": [

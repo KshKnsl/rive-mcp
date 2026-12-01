@@ -2,7 +2,7 @@
   "name": "rive-vscode-mcp",
   "displayName": "Rive VS Code MCP",
   "description": "Custom editor for Rive (.riv) files: preview artboards, scrub timelines, and test state machines. Bundled MCP server lets assistants list, inspect, compare, and export artboard metadata from your project.",
-  "version": "1.2.11",
+  "version": "1.2.12",
   "publisher": "kushkansal",
   "author": "Kush Kansal",
   "license": "MIT",
