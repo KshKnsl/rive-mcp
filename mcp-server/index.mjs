@@ -26,7 +26,7 @@ const server = new McpServer(
   { name: "rive-vscode-mcp", version: extensionPackage.version },
   {
     instructions:
-      "Inspect Rive .riv files inside the configured project root. For discovery, use list_rive_files with a root-relative glob when you know part of the path or filename (for example **/*booster*.riv); use a returned filePath directly with inspect_rive_file. The default list searches the whole root and its text response shows at most 10 paths. Use export_rive_artboard for one artboard and summary=true on inspect_rive_file to reduce payload size.",
+      "Inspect Rive .riv files inside RIVE_MCP_ROOT (prefer a project folder, not home). For discovery, call list_rive_files with a narrow glob; responses are paginated with paths in text and structuredContent. Use a returned filePath with inspect_rive_file. Use export_rive_artboard or inspect summary=true to keep payloads small.",
   }
 );
 

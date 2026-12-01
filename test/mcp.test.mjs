@@ -183,8 +183,8 @@ test("list_rive_files gives a bounded path preview and narrowing guidance", asyn
     assert.equal(response.structuredContent.count, 12);
     assert.match(response.content[0].text, /many-rive-files\/asset-01\.riv/);
     assert.match(response.content[0].text, /many-rive-files\/asset-10\.riv/);
-    assert.doesNotMatch(response.content[0].text, /many-rive-files\/asset-11\.riv/);
-    assert.match(response.content[0].text, /narrow the search with a root-relative pattern/);
+    assert.match(response.content[0].text, /many-rive-files\/asset-11\.riv/);
+    assert.match(response.content[0].text, /Paths \(offset/);
   } finally {
     await rm(directory, { recursive: true, force: true });
   }

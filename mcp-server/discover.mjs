@@ -1,5 +1,32 @@
 import { readdir, realpath, stat } from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
+
+const SKIP_DIR_NAMES = new Set([
+  "node_modules",
+  ".git",
+  "Library",
+  "Caches",
+  ".cache",
+  ".npm",
+  ".local",
+  "target",
+  "build",
+  "dist",
+  "DerivedData",
+  ".Trash",
+  "__pycache__",
+  ".venv",
+  "vendor",
+  "Applications",
+  "Volumes",
+  ".cursor",
+  ".vscode",
+  ".npm",
+  "go",
+  ".cargo",
+  "Pods",
+]);
 
 function escapeRegExp(char) {
   return char.replace(/[\\^$+?.()|{}[\]]/g, "\\$&");
@@ -35,11 +62,56 @@ export function globPatternToRegExp(pattern) {
   return new RegExp(regex, "i");
 }
 
-export function createDiscoverService(rootPath) {
-  const maxEntries = 2000;
+function isBroadPattern(pattern) {
+  const normalized = (pattern ?? "").trim().toLowerCase();
+  return normalized === "" || normalized === "**/*.riv" || normalized === "*.riv";
+}
 
-  async function walkRiveFiles(dirPath, matches, onEntry) {
-    if (matches.length >= maxEntries) {
+function shouldSkipDirectory(name) {
+  return SKIP_DIR_NAMES.has(name);
+}
+
+export function formatListRiveSummary(result) {
+  const listedFiles = result.files;
+  const pathLines = listedFiles.map(
+    ({ filePath, sizeBytes }) => `- ${filePath} (${sizeBytes} bytes)`
+  );
+  const lines = [
+    `${result.count} matching .riv file${result.count === 1 ? "" : "s"} under ${result.rootPath} (pattern: ${result.pattern}).`,
+  ];
+  if (result.scanTruncated) {
+    lines.push(
+      `Scan stopped after ${result.scanCap} matches; narrow with a pattern (e.g. **/Projects/**/*.riv) or raise maxScan.`
+    );
+  }
+  if (listedFiles.length > 0) {
+    lines.push(
+      `Paths (offset ${result.offset}, showing ${listedFiles.length} of ${result.count}):`
+    );
+    lines.push(...pathLines);
+  } else {
+    lines.push("Paths: (none in this page)");
+  }
+  if (result.nextOffset !== null) {
+    lines.push(
+      `More results: call list_rive_files with offset=${result.nextOffset} and the same pattern/limit.`
+    );
+  }
+  if (result.largeRootHint) {
+    lines.push(
+      "Tip: set RIVE_MCP_ROOT to your project folder (not home) so discovery stays fast."
+    );
+  }
+  return lines.filter(Boolean).join("\n");
+}
+
+export function createDiscoverService(rootPath) {
+  const resolvedRootPromise = realpath(rootPath);
+  const homeRoot = os.homedir();
+
+  async function walkRiveFiles(dirPath, state) {
+    if (state.matches.length >= state.scanCap) {
+      state.scanTruncated = true;
       return;
     }
     let entries;
@@ -49,58 +121,88 @@ export function createDiscoverService(rootPath) {
       return;
     }
     for (const entry of entries) {
-      if (matches.length >= maxEntries) {
+      if (state.matches.length >= state.scanCap) {
+        state.scanTruncated = true;
         return;
-      }
-      if (entry.name === "node_modules" || entry.name === ".git") {
-        continue;
       }
       const absolutePath = path.join(dirPath, entry.name);
       if (entry.isDirectory()) {
-        await walkRiveFiles(absolutePath, matches, onEntry);
+        if (shouldSkipDirectory(entry.name)) {
+          continue;
+        }
+        await walkRiveFiles(absolutePath, state);
         continue;
       }
       if (!entry.isFile() || path.extname(entry.name).toLowerCase() !== ".riv") {
         continue;
       }
-      await onEntry(absolutePath);
+      const relative = path.relative(state.root, absolutePath);
+      if (relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) {
+        continue;
+      }
+      const posixRelative = relative.split(path.sep).join("/");
+      if (!state.matcher.test(posixRelative)) {
+        continue;
+      }
+      let sizeBytes = 0;
+      try {
+        sizeBytes = (await stat(absolutePath)).size;
+      } catch {
+        continue;
+      }
+      state.matches.push({ filePath: posixRelative, sizeBytes });
     }
   }
 
-  async function listRiveFiles({ pattern = "**/*.riv" } = {}) {
-    const root = await realpath(rootPath);
-    const matcher =
-      typeof pattern === "string" && pattern.trim() !== ""
-        ? globPatternToRegExp(pattern.trim())
-        : globPatternToRegExp("**/*.riv");
-    const files = [];
+  async function listRiveFiles({
+    pattern = "**/*.riv",
+    limit,
+    offset = 0,
+    maxScan,
+  } = {}) {
+    const root = await resolvedRootPromise;
+    const normalizedPattern = pattern?.trim() || "**/*.riv";
+    const matcher = globPatternToRegExp(normalizedPattern);
+    const broad = isBroadPattern(normalizedPattern);
+    const largeRoot =
+      root === homeRoot ||
+      root === path.resolve(homeRoot) ||
+      root.startsWith(`${homeRoot}${path.sep}`);
 
-    await walkRiveFiles(root, files, async (absolutePath) => {
-      const resolved = await realpath(absolutePath);
-      const relative = path.relative(root, resolved);
-      if (relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) {
-        return;
-      }
-      const posixRelative = relative.split(path.sep).join("/");
-      if (!matcher.test(posixRelative)) {
-        return;
-      }
-      const fileStats = await stat(resolved);
-      files.push({
-        filePath: posixRelative,
-        sizeBytes: fileStats.size,
-      });
-    });
+    const scanCap = maxScan ?? (broad && largeRoot ? 300 : broad ? 600 : 2000);
+    const pageLimit = Math.min(Math.max(1, limit ?? (largeRoot ? 25 : 50)), 200);
+    const pageOffset = Math.max(0, offset);
 
-    files.sort((a, b) => a.filePath.localeCompare(b.filePath));
+    const state = {
+      root,
+      matcher,
+      scanCap,
+      matches: [],
+      scanTruncated: false,
+    };
+
+    await walkRiveFiles(root, state);
+    state.matches.sort((a, b) => a.filePath.localeCompare(b.filePath));
+
+    const totalMatches = state.matches.length;
+    const page = state.matches.slice(pageOffset, pageOffset + pageLimit);
+
     return {
       rootPath: root,
-      pattern: pattern?.trim() || "**/*.riv",
-      count: files.length,
-      truncated: files.length >= maxEntries,
-      files,
+      pattern: normalizedPattern,
+      count: totalMatches,
+      scanCap,
+      scanTruncated: state.scanTruncated,
+      offset: pageOffset,
+      limit: pageLimit,
+      returned: page.length,
+      nextOffset:
+        pageOffset + page.length < totalMatches ? pageOffset + page.length : null,
+      limitedResponse: page.length < totalMatches,
+      largeRootHint: largeRoot && broad,
+      files: page,
     };
   }
 
-  return { listRiveFiles, globPatternToRegExp };
+  return { listRiveFiles, globPatternToRegExp, formatListRiveSummary };
 }

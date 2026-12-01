@@ -1,4 +1,5 @@
 import * as z from "zod/v4";
+import { formatListRiveSummary } from "./discover.mjs";
 
 const animationSchema = z.object({
   name: z.string(),
@@ -196,18 +197,45 @@ export function registerRiveTools(
     {
       title: "List Rive files",
       description:
-        "Discover .riv files under the configured project root. Paths and optional glob patterns (for example **/*booster*.riv or **/assets/*.riv) are relative to that root; the default searches the whole root. Use a returned filePath directly with inspect_rive_file. The text response lists up to 10 matching paths; the full result is in structuredContent.",
+        "Discover .riv files under RIVE_MCP_ROOT. Prefer a narrow glob (e.g. **/assets/*.riv). The text response lists every path in the current page (not just a count). Paginated via limit/offset (default limit 50). Use filePath with inspect_rive_file.",
       inputSchema: {
         pattern: z
           .string()
           .optional()
-          .describe('Glob pattern relative to root. Default: "**/*.riv".'),
+          .describe('Glob relative to root. Default "**/*.riv" scans broadly; narrow when root is large.'),
+        limit: z
+          .number()
+          .int()
+          .min(1)
+          .max(200)
+          .optional()
+          .describe("Max file rows returned (default 50, 25 when root is home)."),
+        offset: z
+          .number()
+          .int()
+          .min(0)
+          .optional()
+          .describe("Skip this many matches before returning rows."),
+        maxScan: z
+          .number()
+          .int()
+          .min(1)
+          .max(5000)
+          .optional()
+          .describe("Stop scanning after this many matches (safety cap)."),
       },
       outputSchema: {
         rootPath: z.string(),
         pattern: z.string(),
         count: z.number(),
-        truncated: z.boolean(),
+        scanCap: z.number(),
+        scanTruncated: z.boolean(),
+        offset: z.number(),
+        limit: z.number(),
+        returned: z.number(),
+        nextOffset: z.number().nullable(),
+        limitedResponse: z.boolean(),
+        largeRootHint: z.boolean().optional(),
         files: z.array(
           z.object({
             filePath: z.string(),
@@ -221,22 +249,10 @@ export function registerRiveTools(
         openWorldHint: false,
       },
     },
-    async ({ pattern }) => {
+    async ({ pattern, limit, offset, maxScan }) => {
       try {
-        const result = await listRiveFiles({ pattern });
-        const shownFiles = result.files.slice(0, 10);
-        const fileList = shownFiles
-          .map(({ filePath, sizeBytes }) => `${filePath} (${sizeBytes} bytes)`)
-          .join("\n");
-        const summary = [
-          `${result.count} .riv file${result.count === 1 ? "" : "s"} under ${result.rootPath}${result.truncated ? " (truncated at 2000)" : ""}.`,
-          fileList,
-          result.count > shownFiles.length
-            ? `Showing ${shownFiles.length} of ${result.count}; narrow the search with a root-relative pattern (for example **/*booster*.riv).`
-            : "",
-        ]
-          .filter(Boolean)
-          .join("\n");
+        const result = await listRiveFiles({ pattern, limit, offset, maxScan });
+        const summary = formatListRiveSummary(result);
         return {
           content: [{ type: "text", text: summary }],
           structuredContent: result,
