@@ -34,7 +34,10 @@ test("resolveRiveFile rejects empty paths and non-riv extensions", async () => {
 test("resolveRiveFile rejects missing files and directories", async () => {
   const { inspectRiveFile } = createLocalService();
 
-  await assert.rejects(() => inspectRiveFile("missing.riv"), /ENOENT|no such file/i);
+  await assert.rejects(
+    () => inspectRiveFile("missing.riv"),
+    /Rive file not found .*missing\.riv.*RIVE_MCP_ROOT=.*project/
+  );
 
   await mkdir(path.join(projectDirectory, "folder.riv"), { recursive: true });
   await assert.rejects(() => inspectRiveFile("folder.riv"), /not a file/);
@@ -48,6 +51,10 @@ test("resolveRiveFile rejects paths outside the configured root", async () => {
 
   const { inspectRiveFile } = createLocalService();
   await assert.rejects(() => inspectRiveFile("../outside/leak.riv"), /inside the configured Rive project root/);
+  await assert.rejects(
+    () => inspectRiveFile(outsideFile),
+    /inside the configured Rive project root/
+  );
 
   const linkPath = path.join(projectDirectory, "linked.riv");
   try {

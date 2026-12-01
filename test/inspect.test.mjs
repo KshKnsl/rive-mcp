@@ -13,7 +13,17 @@ const sampleFull = {
       name: "Main",
       size: { width: 100, height: 200 },
       bounds: { x: 0, y: 0, width: 100, height: 200 },
-      animations: [{ name: "idle" }],
+      animations: [
+        {
+          name: "idle",
+          durationFrames: 60,
+          framesPerSecond: 60,
+          durationSeconds: 1,
+          workStart: 0,
+          workEnd: 60,
+          loopType: 0,
+        },
+      ],
       stateMachines: [{ name: "State Machine 1", inputs: [] }],
     },
     {
@@ -30,11 +40,16 @@ test("normalizeInspectOptions keeps defaults and ignores blank artboard names", 
   assert.deepEqual(normalizeInspectOptions({}), {
     artboardName: undefined,
     includeAnimations: true,
+    includeAnimationDetails: false,
     includeStateMachines: true,
     summary: false,
   });
   assert.equal(normalizeInspectOptions({ artboardName: "  " }).artboardName, undefined);
   assert.equal(normalizeInspectOptions({ includeAnimations: false }).includeAnimations, false);
+  assert.equal(
+    normalizeInspectOptions({ includeAnimationDetails: true }).includeAnimationDetails,
+    true
+  );
   assert.equal(normalizeInspectOptions({ includeStateMachines: false }).includeStateMachines, false);
   assert.equal(normalizeInspectOptions({ summary: true }).summary, true);
 });
@@ -43,7 +58,15 @@ test("projectInspection filters artboards and supports summary mode", () => {
   const one = projectInspection(sampleFull, normalizeInspectOptions({ artboardName: "Main" }));
   assert.equal(one.artboards.length, 1);
   assert.equal(one.artboards[0].name, "Main");
-  assert.equal(one.artboards[0].animations.length, 1);
+  assert.deepEqual(one.artboards[0].animations, [{ name: "idle" }]);
+
+  const withAnimationDetails = projectInspection(
+    sampleFull,
+    normalizeInspectOptions({ includeAnimationDetails: true })
+  );
+  assert.deepEqual(withAnimationDetails.artboards[0].animations, [
+    sampleFull.artboards[0].animations[0],
+  ]);
 
   const summary = projectInspection(sampleFull, normalizeInspectOptions({ summary: true }));
   assert.deepEqual(summary.artboards[0], {

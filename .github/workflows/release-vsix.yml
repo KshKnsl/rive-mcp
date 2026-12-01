@@ -17,9 +17,14 @@ jobs:
   release:
     runs-on: ubuntu-latest
     environment: production
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      commit: ${{ steps.version.outputs.commit }}
     steps:
       - name: Check out source
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -122,7 +127,46 @@ jobs:
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             git add package.json package-lock.json mcp-server/package.json server.json
             git commit -m "chore: release v${version}"
-            git push origin HEAD:main
+            pushed=false
+            for attempt in 1 2 3; do
+              git fetch origin +refs/heads/main:refs/remotes/origin/main
+              remote_main="$(git rev-parse origin/main)"
+              source_updated=false
+
+              if git merge-base --is-ancestor HEAD origin/main; then
+                git merge --ff-only origin/main
+                source_updated=true
+              elif ! git merge-base --is-ancestor origin/main HEAD; then
+                if ! git rebase origin/main; then
+                  git rebase --abort
+                  echo "::error::main advanced with conflicting changes; rerun the release from the latest main commit."
+                  exit 1
+                fi
+                source_updated=true
+              fi
+
+              if [[ "$source_updated" == "true" ]]; then
+                npm ci
+                npm test
+                npm run compile
+              fi
+
+              if git push origin HEAD:main; then
+                pushed=true
+                break
+              fi
+
+              git fetch origin +refs/heads/main:refs/remotes/origin/main
+              if [[ "$(git rev-parse origin/main)" == "$remote_main" ]]; then
+                echo "::error::Could not push the release commit and main did not advance; check repository permissions or branch rules."
+                exit 1
+              fi
+              echo "main advanced during the push; rebasing and retrying (${attempt}/3)."
+            done
+            if [[ "$pushed" != "true" ]]; then
+              echo "::error::main kept advancing; rerun the release from the latest main commit."
+              exit 1
+            fi
             echo "version=$version" >> "$GITHUB_OUTPUT"
             echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
           else
@@ -140,6 +184,7 @@ jobs:
           echo "path=$vsix" >> "$GITHUB_OUTPUT"
 
       - name: Publish to Visual Studio Marketplace
+        if: false
         env:
           VSIX_PATH: ${{ steps.package.outputs.path }}
         run: npx --yes @vscode/vsce publish --oidc --skip-duplicate --packagePath "$VSIX_PATH"
@@ -155,6 +200,21 @@ jobs:
             echo "::warning::Open VSX publishing skipped. Add OPEN_VSX_TOKEN to the production environment secrets."
             exit 0
           fi
+
+          publisher="$(node -p "require('./package.json').publisher")"
+          extension="$(node -p "require('./package.json').name")"
+          version="${{ steps.version.outputs.version }}"
+          status="$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' \
+            "https://open-vsx.org/api/${publisher}/${extension}/${version}")"
+          if [[ "$status" == "200" ]]; then
+            echo "${publisher}.${extension} ${version} is already published to Open VSX; skipping."
+            exit 0
+          fi
+          if [[ "$status" != "404" ]]; then
+            echo "::error::Could not check Open VSX version status (HTTP ${status})."
+            exit 1
+          fi
+
           npx --yes ovsx publish "$VSIX_PATH" -p "$OVSX_PAT"
 
       - name: Create or update GitHub Release
@@ -174,16 +234,36 @@ jobs:
               --target "${{ steps.version.outputs.commit }}"
           fi
 
-      - name: Update npm CLI for OIDC publishing
-        run: npm install --global npm@11.5.1
+  publish-npm:
+    needs: release
+    runs-on: ubuntu-latest
+    # Do not set `environment` here: npm trusted publishing OIDC must match npmjs.com
+    # (if the release job uses `environment: production`, the token includes that claim).
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Check out release commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.release.outputs.commit }}
 
+      - name: Set up Node.js for npm OIDC
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+          
       - name: Publish standalone MCP server to npm
         env:
           PACKAGE_NAME: rive-vscode-mcp-server
-          PACKAGE_VERSION: ${{ steps.version.outputs.version }}
+          PACKAGE_VERSION: ${{ needs.release.outputs.version }}
         shell: bash
         run: |
           set -euo pipefail
+          echo "npm $(npm --version)"
+          echo "Trusted publishing: npmjs.com → Package access → Trusted publishers → KshKnsl/rive-mcp, workflow release-vsix.yml, no environment, allow npm publish."
+
           pack_output="$(npm pack --dry-run ./mcp-server 2>&1)"
           printf '%s\n' "$pack_output"
           if grep -Eq 'auto-corrected some errors|bin\[.*\] script name .* was invalid' <<< "$pack_output"; then
@@ -220,7 +300,7 @@ jobs:
       - name: Publish server to MCP Registry
         env:
           PACKAGE_NAME: rive-vscode-mcp-server
-          PACKAGE_VERSION: ${{ steps.version.outputs.version }}
+          PACKAGE_VERSION: ${{ needs.release.outputs.version }}
         shell: bash
         run: |
           set -euo pipefail

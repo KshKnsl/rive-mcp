@@ -1,49 +1,77 @@
 # Rive MCP Server
 
-Standalone MCP server for inspecting Rive `.riv` file metadata. It reports artboard dimensions, timeline animations, state machines, and state-machine inputs.
+stdio MCP server for **Rive** `.riv` files. Agents use it to discover files in a repo, read artboard structure (animations, state machines, inputs), compare two assets, or pull JSON for a single artboard—without opening the Rive editor.
 
-## Set up editors with npx
-
-Run this in a terminal:
+## Quick setup
 
 ```sh
 npx -y rive-vscode-mcp-server
 ```
 
-When run interactively, the command adds the server to the global MCP configuration for VS Code, Cursor, Claude Code, and Claude Desktop. It uses your home directory as the file-access root so it works across projects under your home folder. Existing servers are preserved; an existing `rive` entry is left untouched if it differs. Restart those editors after setup.
-
-To run setup explicitly from a non-interactive terminal:
+In a TTY, setup asks which editors to configure. Use flags when you already know the target:
 
 ```sh
-npx -y rive-vscode-mcp-server setup
+npx -y rive-vscode-mcp-server setup --cursor
+npx -y rive-vscode-mcp-server setup --only=vscode,claude-code
+npx -y rive-vscode-mcp-server setup --all
+RIVE_MCP_PROVIDERS=cursor npx -y rive-vscode-mcp-server setup
 ```
 
-Editors start the same command non-interactively as the MCP server. For example, configure an MCP client to launch it from the project directory containing the `.riv` files:
+**List** or **uninstall** managed entries:
+
+```sh
+npx -y rive-vscode-mcp-server list
+npx -y rive-vscode-mcp-server uninstall --cursor
+```
+
+Providers: `vscode`, `cursor`, `claude-code`, `claude-desktop`, `antigravity`, `codex` (Codex CLI and the ChatGPT desktop app share `~/.codex/config.toml`).
+
+Managed `rive` entries installed by this package are upgraded automatically. Custom commands or a non-default `RIVE_MCP_ROOT` on an existing entry are left as-is. Restart editors after setup.
+
+### Manual client config
 
 ```json
 {
   "mcpServers": {
     "rive": {
       "command": "npx",
-      "args": ["-y", "rive-vscode-mcp-server"],
-      "cwd": "/path/to/your/project"
+      "args": ["-y", "rive-vscode-mcp-server@1.1.2"],
+      "env": { "RIVE_MCP_ROOT": "/path/to/your/project" }
     }
   }
 }
 ```
 
-The server only reads `.riv` files inside its configured root, resolves symlinks before checking paths, and rejects files larger than 100 MiB. By default, the root is the process working directory. Set `RIVE_MCP_ROOT` to use a different root.
+- **Root:** `RIVE_MCP_ROOT` or process `cwd`; relative paths resolve from this root, and absolute paths are accepted when they remain inside it (symlinks resolved). For global editor configs, set `RIVE_MCP_ROOT` to the project directory; the standalone server cannot infer the active editor workspace.
+- **Limit:** 100 MiB per file.
+- **Cache:** repeated inspects of unchanged files reuse in-memory results.
 
-## `inspect_rive_file` options
+## Tools
+
+| Tool | Description |
+| --- | --- |
+| `list_rive_files` | Glob under root (default `**/*.riv`) |
+| `inspect_rive_file` | Metadata for one file; optional `artboardName`, `summary` |
+| `export_rive_artboard` | One artboard, full JSON (`artboardName` required) |
+| `compare_rive_files` | Diff two files by artboard / animation / state machine |
+
+Successful calls return a short text line in `content` and the full payload in `structuredContent`.
+
+### Finding a file
+
+`list_rive_files` searches under the configured root. Its text response includes up to 10 root-relative paths; for larger results, narrow the search with a root-relative glob, such as `**/*booster*.riv`. Pass a returned `filePath` directly to `inspect_rive_file`.
+
+### `inspect_rive_file` parameters
 
 | Parameter | Default | Purpose |
 | --- | --- | --- |
-| `filePath` | required | `.riv` file inside `RIVE_MCP_ROOT` |
-| `artboardName` | — | Return one artboard by name |
-| `includeAnimations` | `true` | Timeline animation metadata |
-| `includeStateMachines` | `true` | State machines and inputs |
-| `summary` | `false` | Compact rows with counts only |
+| `filePath` | required | `.riv` path relative to root or absolute path inside root |
+| `artboardName` | — | Return one artboard |
+| `includeAnimations` | `true` | Animation names |
+| `includeAnimationDetails` | `false` | Timing fields (`durationFrames`, `framesPerSecond`, `durationSeconds`, `workStart`, `workEnd`, `loopType`) |
+| `includeStateMachines` | `true` | Machines and inputs |
+| `summary` | `false` | Names, sizes, and counts only |
 
-Successful tool calls return full JSON in `structuredContent` and a short one-line summary in `content`. Unchanged files are served from an in-memory cache keyed by path and modification time.
+## VS Code extension
 
-The VS Code extension also bundles this same server and starts it automatically.
+The [Rive VS Code MCP](https://marketplace.visualstudio.com/items?itemName=kushkansal.rive-vscode-mcp) extension ships this server, provides the interactive preview, and can set `RIVE_MCP_ROOT` to the workspace folder.

@@ -8,6 +8,8 @@ function initializeRive(fileName, vscode) {
   const machineSelect = $("machineSelect");
   const animationList = $("animationList");
   const inputList = $("inputList");
+  const ratingButtons = Array.from(document.querySelectorAll(".rating-star"));
+  let selectedRating = 0;
   let selectedAnimation = "";
   let contents;
   let riveBuffer;
@@ -26,6 +28,7 @@ function initializeRive(fileName, vscode) {
   let lastTimelinePaint = 0;
   let referenceDesignWidth = 1440;
   let referenceDesignHeight = 3120;
+  let mcpFilePath = fileName;
   const loadTimeoutMs = 30000;
 
   const log = (level, message, detail) => {
@@ -56,7 +59,54 @@ function initializeRive(fileName, vscode) {
       1800
     );
   };
+  const buildMcpContextPayload = () =>
+    JSON.stringify(
+      {
+        filePath: mcpFilePath,
+        fileName,
+        artboardName: artboardSelect.value || undefined,
+        stateMachineName: machineSelect.value || undefined,
+        selectedAnimation: selectedAnimation || undefined,
+        suggestedTools: {
+          inspect: {
+            tool: "inspect_rive_file",
+            arguments: {
+              filePath: mcpFilePath,
+              ...(artboardSelect.value ? { artboardName: artboardSelect.value } : {}),
+            },
+          },
+          ...(artboardSelect.value
+            ? {
+                exportArtboard: {
+                  tool: "export_rive_artboard",
+                  arguments: { filePath: mcpFilePath, artboardName: artboardSelect.value },
+                },
+              }
+            : {}),
+        },
+      },
+      null,
+      2
+    );
+
   window.addEventListener("message", (event) => {
+    if (event.data?.type === "getFileData") {
+      const bytes = riveBuffer ? Array.from(new Uint8Array(riveBuffer)) : [];
+      vscode.postMessage({ requestId: event.data.requestId, body: bytes });
+      return;
+    }
+    if (event.data?.type === "getMcpContext") {
+      vscode.postMessage({
+        requestId: event.data.requestId,
+        body: {
+          fileName,
+          artboardName: artboardSelect.value || undefined,
+          stateMachineName: machineSelect.value || undefined,
+          selectedAnimation: selectedAnimation || undefined,
+        },
+      });
+      return;
+    }
     if (event.data?.type === "loadAsset") {
       clearTimeout(hostHandshakeTimer);
       if (!(event.data.buffer instanceof ArrayBuffer)) {
@@ -66,6 +116,7 @@ function initializeRive(fileName, vscode) {
       }
       riveBuffer = event.data.buffer;
       fileName = event.data.fileName || fileName;
+      mcpFilePath = event.data.mcpFilePath || fileName;
       updateAssetName();
       startMetadataLoad();
       return;
@@ -75,6 +126,14 @@ function initializeRive(fileName, vscode) {
     if (event.data?.type === "screenshotSaved") toast(`Screenshot saved${event.data.fileName ? `: ${event.data.fileName}` : ""}`);
     if (event.data?.type === "screenshotCancelled") toast("Screenshot save cancelled");
     if (event.data?.type === "screenshotError") toast("Could not save screenshot");
+    if (event.data?.type === "ratingPageOpened") {
+      $("submitRating").disabled = selectedRating === 0;
+      toast(`Marketplace opened. Finish your ${selectedRating}-star review there.`);
+    }
+    if (event.data?.type === "ratingPageError") {
+      $("submitRating").disabled = selectedRating === 0;
+      toast("Could not open the Marketplace rating page");
+    }
   });
   const option = (select, value, label = value) => {
     const item = document.createElement("option");
@@ -737,6 +796,7 @@ function initializeRive(fileName, vscode) {
           syncInputControls();
           $("screenshotButton").disabled = false;
           setStatus("Ready");
+          vscode.postMessage({ type: "previewReady" });
           updateAssetSummary();
           updateTimeline();
           applyCanvasTransform();
@@ -879,6 +939,46 @@ function initializeRive(fileName, vscode) {
     loadPreview();
   });
   $("copyArtboard").addEventListener("click", () => copy(artboardSelect.value, "Artboard name"));
+  $("copyMcpPath").addEventListener("click", () =>
+    copy(
+      JSON.stringify(
+        { tool: "inspect_rive_file", arguments: { filePath: mcpFilePath } },
+        null,
+        2
+      ),
+      "MCP inspect path"
+    )
+  );
+  $("copyMcpContext").addEventListener("click", () =>
+    copy(buildMcpContextPayload(), "MCP context")
+  );
+  $("githubFeedback").addEventListener("click", () =>
+    vscode.postMessage({ type: "openGithubIssue" })
+  );
+  ratingButtons.forEach((button) => {
+    button.addEventListener("click", () => {
+      selectedRating = Number(button.dataset.rating);
+      $("submitRating").disabled = false;
+      $("ratingValue").textContent = `${selectedRating} of 5 stars selected`;
+      ratingButtons.forEach((ratingButton) => {
+        const value = Number(ratingButton.dataset.rating);
+        ratingButton.classList.toggle(
+          "text-[var(--status-loading)]",
+          value <= selectedRating
+        );
+        ratingButton.classList.toggle("text-muted", value > selectedRating);
+        ratingButton.setAttribute(
+          "aria-pressed",
+          String(value === selectedRating)
+        );
+      });
+    });
+  });
+  $("submitRating").addEventListener("click", () => {
+    if (selectedRating < 1 || selectedRating > 5) return;
+    $("submitRating").disabled = true;
+    vscode.postMessage({ type: "openRatingPage", rating: selectedRating });
+  });
   $("copyAlignmentSide").addEventListener("click", () => {
     if (alignmentPlacement) {
       copy(JSON.stringify(alignmentPlacement, null, 2), "Alignment placement");

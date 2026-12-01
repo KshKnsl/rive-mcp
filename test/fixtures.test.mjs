@@ -100,6 +100,29 @@ test("MCP tool returns structuredContent for a real fixture", async () => {
   assert.equal(typeof response.structuredContent.artboards[0].animationCount, "number");
 });
 
+test("MCP tool omits animation timing fields unless requested", async () => {
+  const defaultResponse = await client.callTool({
+    name: "inspect_rive_file",
+    arguments: { filePath: "vehicles.riv", artboardName: "Jeep" },
+  });
+  assert.notEqual(defaultResponse.isError, true);
+  const animations = defaultResponse.structuredContent.artboards[0].animations;
+  assert.ok(animations.length > 0);
+  assert.deepEqual(Object.keys(animations[0]), ["name"]);
+
+  const detailedResponse = await client.callTool({
+    name: "inspect_rive_file",
+    arguments: {
+      filePath: "vehicles.riv",
+      artboardName: "Jeep",
+      includeAnimationDetails: true,
+    },
+  });
+  assert.notEqual(detailedResponse.isError, true);
+  assert.ok("durationFrames" in detailedResponse.structuredContent.artboards[0].animations[0]);
+  assert.ok("loopType" in detailedResponse.structuredContent.artboards[0].animations[0]);
+});
+
 test("MCP tool reports unknown artboard names from real files", async () => {
   const response = await client.callTool({
     name: "inspect_rive_file",

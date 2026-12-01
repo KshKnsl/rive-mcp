@@ -1,18 +1,18 @@
 {
   "name": "rive-vscode-mcp",
   "displayName": "Rive VS Code MCP",
-  "description": "Preview Rive animations and state machines in VS Code, export PNG screenshots, and inspect file metadata with MCP.",
-  "version": "1.1.2",
+  "description": "Custom editor for Rive (.riv) files: preview artboards, scrub timelines, and test state machines. Bundled MCP server lets assistants list, inspect, compare, and export artboard metadata from your project.",
+  "version": "1.2.10",
   "publisher": "kushkansal",
   "author": "Kush Kansal",
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/KshKnsl/rive-vscode-mcp.git"
+    "url": "https://github.com/KshKnsl/rive-mcp.git"
   },
-  "homepage": "https://github.com/KshKnsl/rive-vscode-mcp#readme",
+  "homepage": "https://github.com/KshKnsl/rive-mcp#readme",
   "bugs": {
-    "url": "https://github.com/KshKnsl/rive-vscode-mcp/issues"
+    "url": "https://github.com/KshKnsl/rive-mcp/issues"
   },
   "engines": {
     "vscode": "^1.101.0"
@@ -43,10 +43,28 @@
   "contributes": {
     "commands": [
       {
-        "command": "rive-vscode-mcp.copyMcpConfiguration",
-        "title": "Rive VS Code MCP: Copy Global MCP Configuration"
+        "command": "rive-vscode-mcp.copyMcpInspectPath",
+        "title": "Rive VS Code MCP: Copy MCP Inspect Path from Preview"
+      },
+      {
+        "command": "rive-vscode-mcp.copyMcpInspectContext",
+        "title": "Rive VS Code MCP: Copy MCP Context from Preview"
       }
     ],
+    "configuration": {
+      "title": "Rive VS Code MCP",
+      "properties": {
+        "rive-vscode-mcp.mcpRoot": {
+          "type": "string",
+          "enum": [
+            "home",
+            "workspace"
+          ],
+          "default": "workspace",
+          "description": "Directory passed as RIVE_MCP_ROOT to the Rive MCP server (home folder or first workspace folder)."
+        }
+      }
+    },
     "mcpServerDefinitionProviders": [
       {
         "id": "rive-vscode-mcp.server",
@@ -86,6 +104,7 @@
     "@modelcontextprotocol/sdk": "^1.32.2",
     "@rive-app/canvas": "^2.50.0",
     "@rive-app/canvas-advanced": "^2.50.0",
+    "smol-toml": "^1.9.1",
     "zod": "^4.6.7"
   },
   "devDependencies": {

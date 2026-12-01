@@ -1,13 +1,21 @@
 {
   "name": "rive-vscode-mcp-server",
-  "version": "1.1.2",
-  "description": "Inspect Rive files for artboards, animations, state machines, and inputs.",
+  "version": "1.2.10",
+  "description": "MCP tools for Rive .riv files: discover files under RIVE_MCP_ROOT, inspect metadata, compare two assets, and export one artboard as JSON for AI-assisted design and implementation.",
   "type": "module",
   "files": [
     "cli.mjs",
+    "compare.mjs",
+    "discover.mjs",
     "index.mjs",
     "inspect.mjs",
+    "setup-list.mjs",
+    "setup-prompt.mjs",
+    "setup-toml.mjs",
     "setup.mjs",
+    "setup-cli.mjs",
+    "setup-runner.mjs",
+    "tools.mjs",
     "README.md",
     "LICENSE"
   ],
@@ -20,13 +28,14 @@
   "author": "Kush Kansal",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/KshKnsl/rive-vscode-mcp.git",
+    "url": "git+https://github.com/KshKnsl/rive-mcp.git",
     "directory": "mcp-server"
   },
-  "homepage": "https://github.com/KshKnsl/rive-vscode-mcp#readme",
+  "homepage": "https://github.com/KshKnsl/rive-mcp#readme",
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
     "@rive-app/canvas-advanced": "^2.49.0",
+    "smol-toml": "^1.4.1",
     "zod": "^4.6.7"
   }
 }

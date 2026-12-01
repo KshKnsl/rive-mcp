@@ -2,6 +2,13 @@ import * as vscode from "vscode";
 import * as crypto from "crypto";
 import * as path from "path";
 import { Disposable, disposeAll } from "./dispose";
+import { relativeMcpFilePath, resolveMcpRoot } from "./mcpRoot";
+
+const ratingPromptIntervalMs = 30 * 24 * 60 * 60 * 1000;
+const ratingPromptStateKey = "rive-vscode-mcp.lastRatingPromptAt";
+const marketplaceReviewUrl =
+  "https://marketplace.visualstudio.com/items?itemName=kushkansal.rive-vscode-mcp&ssr=false#review-details";
+const githubIssueUrl = "https://github.com/KshKnsl/rive-mcp/issues/new";
 
 interface RiveDocumentDelegate {
   getFileData(): Promise<Uint8Array>;
@@ -149,20 +156,19 @@ export class RivePreviewProvider
   public static register(
     context: vscode.ExtensionContext,
     output: vscode.OutputChannel
-  ): vscode.Disposable {
-    return vscode.window.registerCustomEditorProvider(
+  ): { provider: RivePreviewProvider; registration: vscode.Disposable } {
+    const provider = new RivePreviewProvider(context, output);
+    const registration = vscode.window.registerCustomEditorProvider(
       RivePreviewProvider.viewType,
-      new RivePreviewProvider(context, output),
+      provider,
       {
-        // For this demo extension, we enable `retainContextWhenHidden` which keeps the
-        // webview alive even when it is not visible. You should avoid using this setting
-        // unless is absolutely required as it does have memory overhead.
         webviewOptions: {
           retainContextWhenHidden: true,
         },
         supportsMultipleEditorsPerDocument: false,
       }
     );
+    return { provider, registration };
   }
 
   private static readonly viewType = "rive-vscode-mcp.rivePreview";
@@ -172,10 +178,134 @@ export class RivePreviewProvider
    */
   private readonly webviews = new WebviewCollection();
 
+  private ratingPromptActive = false;
+
   constructor(
     private readonly _context: vscode.ExtensionContext,
     private readonly _output: vscode.OutputChannel
   ) {}
+
+  private async maybePromptForRating(): Promise<void> {
+    if (this.ratingPromptActive) {
+      return;
+    }
+    this.ratingPromptActive = true;
+    try {
+      const now = Date.now();
+      const lastPromptAt = this._context.globalState.get<number>(
+        ratingPromptStateKey
+      );
+      if (
+        typeof lastPromptAt === "number" &&
+        Number.isFinite(lastPromptAt) &&
+        lastPromptAt <= now &&
+        now - lastPromptAt < ratingPromptIntervalMs
+      ) {
+        return;
+      }
+
+      await this._context.globalState.update(ratingPromptStateKey, now);
+      const choice = await vscode.window.showInformationMessage(
+        "Enjoying Rive VS Code MCP? Rate it on the VS Code Marketplace or share feedback on GitHub.",
+        "Rate on Marketplace",
+        "Send feedback",
+        "Not now"
+      );
+      if (choice === "Rate on Marketplace" || choice === "Send feedback") {
+        const url =
+          choice === "Rate on Marketplace" ? marketplaceReviewUrl : githubIssueUrl;
+        const opened = await vscode.env.openExternal(vscode.Uri.parse(url));
+        if (!opened) {
+          await vscode.window.showErrorMessage(
+            `Could not open the ${choice === "Rate on Marketplace" ? "Marketplace rating" : "GitHub feedback"} page.`
+          );
+        }
+      }
+    } finally {
+      this.ratingPromptActive = false;
+    }
+  }
+
+  private async getActivePreviewPanel(): Promise<{
+    panel: vscode.WebviewPanel;
+    documentUri: vscode.Uri;
+  } | undefined> {
+    const editor = vscode.window.activeTextEditor;
+    if (!editor?.document.uri.fsPath.toLowerCase().endsWith(".riv")) {
+      return undefined;
+    }
+    const panels = Array.from(this.webviews.get(editor.document.uri));
+    if (!panels.length) {
+      return undefined;
+    }
+    return { panel: panels[0], documentUri: editor.document.uri };
+  }
+
+  public async copyMcpInspectPath(): Promise<void> {
+    const active = await this.getActivePreviewPanel();
+    if (!active) {
+      await vscode.window.showWarningMessage(
+        "Open a .riv file in the Rive preview to copy its MCP inspect path."
+      );
+      return;
+    }
+    const filePath = relativeMcpFilePath(active.documentUri.fsPath);
+    const root = resolveMcpRoot();
+    const payload = JSON.stringify(
+      {
+        tool: "inspect_rive_file",
+        arguments: { filePath },
+        mcpRoot: root,
+      },
+      null,
+      2
+    );
+    await vscode.env.clipboard.writeText(payload);
+    await vscode.window.showInformationMessage(
+      `Copied MCP inspect path for ${filePath} (root: ${root}).`
+    );
+  }
+
+  public async copyMcpInspectContext(): Promise<void> {
+    const active = await this.getActivePreviewPanel();
+    if (!active) {
+      await vscode.window.showWarningMessage(
+        "Open a .riv file in the Rive preview to copy MCP context."
+      );
+      return;
+    }
+    const context = await this.postMessageWithResponse<{
+      fileName: string;
+      artboardName?: string;
+      stateMachineName?: string;
+      selectedAnimation?: string;
+    }>(active.panel, "getMcpContext", {});
+    const filePath = relativeMcpFilePath(active.documentUri.fsPath);
+    const root = resolveMcpRoot();
+    const payload = JSON.stringify(
+      {
+        mcpRoot: root,
+        filePath,
+        fileName: context.fileName || path.basename(active.documentUri.fsPath),
+        artboardName: context.artboardName || undefined,
+        stateMachineName: context.stateMachineName || undefined,
+        selectedAnimation: context.selectedAnimation || undefined,
+        suggestedTools: {
+          inspect: { tool: "inspect_rive_file", arguments: { filePath, artboardName: context.artboardName } },
+          exportArtboard: context.artboardName
+            ? {
+                tool: "export_rive_artboard",
+                arguments: { filePath, artboardName: context.artboardName },
+              }
+            : undefined,
+        },
+      },
+      null,
+      2
+    );
+    await vscode.env.clipboard.writeText(payload);
+    await vscode.window.showInformationMessage("Copied MCP inspect context from the preview.");
+  }
 
   //#region CustomEditorProvider
 
@@ -236,6 +366,16 @@ export class RivePreviewProvider
       enableScripts: true,
     };
     webviewPanel.webview.onDidReceiveMessage(async (message) => {
+      if (
+        typeof message?.requestId === "number" &&
+        this._callbacks.has(message.requestId)
+      ) {
+        const resolve = this._callbacks.get(message.requestId);
+        this._callbacks.delete(message.requestId);
+        resolve?.(message.body);
+        return;
+      }
+
       if (message?.type === "ready") {
         try {
           const documentData = document.documentData;
@@ -247,6 +387,7 @@ export class RivePreviewProvider
           const sent = await webviewPanel.webview.postMessage({
             type: "loadAsset",
             fileName: path.basename(document.uri.fsPath),
+            mcpFilePath: relativeMcpFilePath(document.uri.fsPath),
             buffer,
           });
           if (!sent) {
@@ -259,6 +400,60 @@ export class RivePreviewProvider
             }`
           );
           this._output.show(true);
+        }
+        return;
+      }
+
+      if (message?.type === "previewReady") {
+        void this.maybePromptForRating().catch((error: unknown) => {
+          const detail = error instanceof Error ? error.message : String(error);
+          this._output.appendLine(
+            `[${new Date().toISOString()}] ERROR ${document.uri.fsPath}: Could not show the Marketplace rating prompt.\n${detail}`
+          );
+        });
+        return;
+      }
+
+      if (message?.type === "openGithubIssue") {
+        const opened = await vscode.env.openExternal(
+          vscode.Uri.parse(githubIssueUrl)
+        );
+        if (!opened) {
+          await vscode.window.showErrorMessage(
+            "Could not open the Rive VS Code MCP GitHub issue page."
+          );
+        }
+        return;
+      }
+
+      if (message?.type === "openRatingPage") {
+        if (
+          !Number.isInteger(message.rating) ||
+          message.rating < 1 ||
+          message.rating > 5
+        ) {
+          webviewPanel.webview.postMessage({ type: "ratingPageError" });
+          return;
+        }
+        try {
+          const opened = await vscode.env.openExternal(
+            vscode.Uri.parse(marketplaceReviewUrl)
+          );
+          webviewPanel.webview.postMessage({
+            type: opened ? "ratingPageOpened" : "ratingPageError",
+            rating: message.rating,
+          });
+          if (!opened) {
+            await vscode.window.showErrorMessage(
+              "Could not open the Rive VS Code MCP Marketplace rating page."
+            );
+          }
+        } catch (error) {
+          const detail = error instanceof Error ? error.message : String(error);
+          webviewPanel.webview.postMessage({ type: "ratingPageError" });
+          await vscode.window.showErrorMessage(
+            `Could not open the Marketplace rating page: ${detail}`
+          );
         }
         return;
       }
@@ -491,6 +686,26 @@ export class RivePreviewProvider
                 <div class="flex items-end gap-1.5">
                   <label class="flex min-w-0 flex-1 flex-col gap-1 text-[9px] font-semibold text-muted">Artboard<select id="artboardSelect" class="h-7 w-full min-w-0 overflow-hidden rounded border border-border bg-input px-2 text-[11px] text-text focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-2" aria-label="Artboard"></select></label>
                   <button id="copyArtboard" class="h-7 cursor-pointer rounded border border-border bg-transparent px-2 text-[9px] font-semibold transition-colors hover:border-accent/55 hover:bg-accent/15 focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-2 disabled:cursor-default disabled:opacity-45" aria-label="Copy artboard name">Copy</button>
+                </div>
+                <div class="mt-1.5 flex flex-wrap gap-1">
+                  <button id="copyMcpPath" class="h-7 cursor-pointer rounded border border-border bg-transparent px-2 text-[9px] font-semibold transition-colors hover:border-accent/55 hover:bg-accent/15 focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-2" title="Copy relative file path and inspect_rive_file arguments for MCP" aria-label="Copy MCP inspect path">MCP path</button>
+                  <button id="copyMcpContext" class="h-7 cursor-pointer rounded border border-border bg-transparent px-2 text-[9px] font-semibold transition-colors hover:border-accent/55 hover:bg-accent/15 focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-2" title="Copy artboard, state machine, and suggested MCP tool arguments" aria-label="Copy MCP context">MCP context</button>
+                </div>
+              </section>
+              <section class="min-w-0 border-t border-border p-2" aria-labelledby="feedbackTitle">
+                <h2 id="feedbackTitle" class="m-0 text-xs font-semibold">Feedback</h2>
+                <p class="mb-2 mt-1 text-[10px] text-muted">Choose a rating, then submit it on the Marketplace page.</p>
+                <div class="flex items-center gap-1" role="group" aria-label="Rate this extension">
+                  <button class="rating-star h-7 w-7 cursor-pointer rounded text-lg text-muted hover:bg-accent/15 focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-2" type="button" data-rating="1" aria-label="1 star" aria-pressed="false">★</button>
+                  <button class="rating-star h-7 w-7 cursor-pointer rounded text-lg text-muted hover:bg-accent/15 focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-2" type="button" data-rating="2" aria-label="2 stars" aria-pressed="false">★</button>
+                  <button class="rating-star h-7 w-7 cursor-pointer rounded text-lg text-muted hover:bg-accent/15 focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-2" type="button" data-rating="3" aria-label="3 stars" aria-pressed="false">★</button>
+                  <button class="rating-star h-7 w-7 cursor-pointer rounded text-lg text-muted hover:bg-accent/15 focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-2" type="button" data-rating="4" aria-label="4 stars" aria-pressed="false">★</button>
+                  <button class="rating-star h-7 w-7 cursor-pointer rounded text-lg text-muted hover:bg-accent/15 focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-2" type="button" data-rating="5" aria-label="5 stars" aria-pressed="false">★</button>
+                  <span id="ratingValue" class="ml-1 text-[10px] text-muted" aria-live="polite">No rating selected</span>
+                </div>
+                <div class="mt-1.5 flex flex-wrap gap-1">
+                  <button id="submitRating" class="h-7 cursor-pointer rounded border border-border bg-input px-2 text-[9px] font-semibold hover:bg-accent/15 focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-2 disabled:cursor-default disabled:opacity-45" type="button" disabled>Rate on Marketplace</button>
+                  <button id="githubFeedback" class="h-7 cursor-pointer rounded border border-border bg-transparent px-2 text-[9px] font-semibold transition-colors hover:border-accent/55 hover:bg-accent/15 focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-2" type="button" title="Report an issue or suggest an improvement on GitHub">GitHub issue</button>
                 </div>
               </section>
               <section class="min-w-0">

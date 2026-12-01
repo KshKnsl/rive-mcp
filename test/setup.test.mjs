@@ -3,7 +3,21 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { after, test } from "node:test";
-import { configureEditorConfigs } from "../mcp-server/setup.mjs";
+import {
+  configureEditorConfigs,
+  isManagedRiveServer,
+  riveSetupPackageVersion,
+} from "../mcp-server/setup.mjs";
+
+const expectedPackageArg = `rive-vscode-mcp-server@${riveSetupPackageVersion}`;
+const linuxProviders = [
+  "vscode",
+  "cursor",
+  "claude-code",
+  "claude-desktop",
+  "antigravity",
+  "codex",
+];
 
 const temporaryDirectory = await mkdtemp(
   path.join(os.tmpdir(), "rive-mcp-setup-test-")
@@ -26,6 +40,7 @@ test("configures selected global editor settings without replacing other servers
     home,
     platform: "linux",
     env: {},
+    providers: linuxProviders,
   });
 
   assert.deepEqual(
@@ -34,6 +49,8 @@ test("configures selected global editor settings without replacing other servers
       ["VS Code", "written"],
       ["Cursor", "written"],
       ["Claude Code", "written"],
+      ["Google Antigravity", "written"],
+      ["Codex / ChatGPT desktop", "written"],
       ["Claude Desktop", "written"],
     ]
   );
@@ -41,13 +58,14 @@ test("configures selected global editor settings without replacing other servers
   assert.deepEqual(cursorConfig.mcpServers.existing, { command: "existing" });
   assert.deepEqual(cursorConfig.mcpServers.rive, {
     command: "npx",
-    args: ["-y", "rive-vscode-mcp-server"],
+    args: ["-y", expectedPackageArg],
     env: { RIVE_MCP_ROOT: home },
   });
 
   for (const [filePath, section] of [
     [path.join(home, ".copilot", "mcp-config.json"), "servers"],
     [path.join(home, ".claude.json"), "mcpServers"],
+    [path.join(home, ".gemini", "config", "mcp_config.json"), "mcpServers"],
     [
       path.join(home, ".config", "Claude", "claude_desktop_config.json"),
       "mcpServers",
@@ -71,11 +89,13 @@ test("is idempotent and leaves conflicting server entries unchanged", async () =
     home,
     platform: "linux",
     env: {},
+    providers: linuxProviders,
   });
   const secondResults = await configureEditorConfigs({
     home,
     platform: "linux",
     env: {},
+    providers: linuxProviders,
   });
 
   assert.equal(firstResults[1].status, "conflict");
@@ -92,6 +112,7 @@ test("uses COPILOT_HOME for VS Code global MCP configuration", async () => {
     home,
     platform: "win32",
     env: { COPILOT_HOME: copilotHome, APPDATA: path.join(home, "AppData") },
+    providers: linuxProviders,
   });
 
   assert.equal(vscodeResult.status, "written");
@@ -107,6 +128,7 @@ test("writes Claude Desktop config to the macOS support directory", async () => 
     home,
     platform: "darwin",
     env: {},
+    providers: linuxProviders,
   });
   const desktop = results.find(({ editor }) => editor === "Claude Desktop");
   assert.equal(desktop?.status, "written");
@@ -121,7 +143,7 @@ test("returns unchanged when the rive server entry already matches", async () =>
   const cursorConfigPath = path.join(home, ".cursor", "mcp.json");
   const expectedEntry = {
     command: "npx",
-    args: ["-y", "rive-vscode-mcp-server"],
+    args: ["-y", expectedPackageArg],
     env: { RIVE_MCP_ROOT: home },
   };
   await mkdir(path.dirname(cursorConfigPath), { recursive: true });
@@ -130,9 +152,100 @@ test("returns unchanged when the rive server entry already matches", async () =>
     JSON.stringify({ mcpServers: { rive: expectedEntry } }, null, 2)
   );
 
-  const results = await configureEditorConfigs({ home, platform: "linux", env: {} });
+  const results = await configureEditorConfigs({
+    home,
+    platform: "linux",
+    env: {},
+    providers: linuxProviders,
+  });
   const cursor = results.find(({ editor }) => editor === "Cursor");
   assert.equal(cursor?.status, "unchanged");
+});
+
+test("configures only explicitly selected providers", async () => {
+  const home = path.join(temporaryDirectory, "cursor-only-home");
+  const results = await configureEditorConfigs({
+    home,
+    platform: "linux",
+    env: {},
+    providers: ["cursor"],
+  });
+
+  assert.equal(results.length, 1);
+  assert.equal(results[0].editor, "Cursor");
+  assert.equal(results[0].status, "written");
+  assert.equal(
+    JSON.parse(await readFile(path.join(home, ".cursor", "mcp.json"), "utf8")).mcpServers
+      .rive.args[1],
+    expectedPackageArg
+  );
+});
+
+test("updates managed npx configs when the package version changes", async () => {
+  const home = path.join(temporaryDirectory, "upgrade-home");
+  const cursorConfigPath = path.join(home, ".cursor", "mcp.json");
+  await mkdir(path.dirname(cursorConfigPath), { recursive: true });
+  await writeFile(
+    cursorConfigPath,
+    JSON.stringify(
+      {
+        mcpServers: {
+          rive: {
+            command: "npx",
+            args: ["-y", "rive-vscode-mcp-server"],
+            env: { RIVE_MCP_ROOT: home },
+          },
+        },
+      },
+      null,
+      2
+    )
+  );
+
+  const results = await configureEditorConfigs({
+    home,
+    platform: "linux",
+    env: {},
+    providers: linuxProviders,
+  });
+  assert.ok(results.every(({ status }) => status === "written" || status === "updated"));
+  const cursor = results.find(({ editor }) => editor === "Cursor");
+  assert.equal(cursor?.status, "updated");
+
+  const cursorConfig = JSON.parse(await readFile(cursorConfigPath, "utf8"));
+  assert.equal(cursorConfig.mcpServers.rive.args[1], expectedPackageArg);
+
+  const secondPass = await configureEditorConfigs({
+    home,
+    platform: "linux",
+    env: {},
+    providers: linuxProviders,
+  });
+  assert.ok(secondPass.every(({ status }) => status === "unchanged"));
+});
+
+test("recognizes legacy and versioned managed server entries", () => {
+  const home = "/tmp/home";
+  const legacy = {
+    command: "npx",
+    args: ["-y", "rive-vscode-mcp-server"],
+    env: { RIVE_MCP_ROOT: home },
+  };
+  const versioned = {
+    command: "npx",
+    args: ["-y", "rive-vscode-mcp-server@1.0.0"],
+    env: { RIVE_MCP_ROOT: home },
+  };
+  const custom = {
+    command: "npx",
+    args: ["-y", "rive-vscode-mcp-server"],
+    env: { RIVE_MCP_ROOT: "/somewhere/else" },
+  };
+
+  assert.equal(isManagedRiveServer(legacy, home), true);
+  assert.equal(isManagedRiveServer(versioned, home), true);
+  assert.equal(isManagedRiveServer(custom, home), false);
+  assert.equal(isManagedRiveServer({ command: "user-command" }, home), false);
 });
 
 test("surfaces read errors for invalid MCP config files", async () => {
@@ -141,7 +254,12 @@ test("surfaces read errors for invalid MCP config files", async () => {
   await mkdir(path.dirname(cursorConfigPath), { recursive: true });
   await writeFile(cursorConfigPath, "{ this is not json");
 
-  const results = await configureEditorConfigs({ home, platform: "linux", env: {} });
+  const results = await configureEditorConfigs({
+    home,
+    platform: "linux",
+    env: {},
+    providers: ["cursor"],
+  });
   const cursor = results.find(({ editor }) => editor === "Cursor");
   assert.equal(cursor?.status, "error");
   assert.match(cursor?.message ?? "", /valid JSON/);

@@ -43,8 +43,20 @@ export function createInspectService(rootPath) {
       throw new Error("filePath must be a non-empty path to a .riv file.");
     }
 
-    const requestedPath = path.resolve(rootPath, inputPath);
-    const resolvedPath = await realpath(requestedPath);
+    const requestedPath = path.isAbsolute(inputPath)
+      ? inputPath
+      : path.resolve(rootPath, inputPath);
+    let resolvedPath;
+    try {
+      resolvedPath = await realpath(requestedPath);
+    } catch (error) {
+      if (error?.code === "ENOENT") {
+        throw new Error(
+          `Rive file not found at ${requestedPath} (RIVE_MCP_ROOT=${rootPath}). Set rive-vscode-mcp.mcpRoot to workspace or configure RIVE_MCP_ROOT to the project directory.`
+        );
+      }
+      throw error;
+    }
     assertInsideRoot(resolvedPath);
 
     if (path.extname(resolvedPath).toLowerCase() !== ".riv") {
@@ -185,6 +197,7 @@ export function createInspectService(rootPath) {
           ? options.artboardName
           : undefined,
       includeAnimations: options.includeAnimations !== false,
+      includeAnimationDetails: options.includeAnimationDetails === true,
       includeStateMachines: options.includeStateMachines !== false,
       summary: options.summary === true,
     };
@@ -213,7 +226,12 @@ export function createInspectService(rootPath) {
         name: item.name,
         size: item.size,
         bounds: item.bounds,
-        animations: options.includeAnimations ? (item.animations ?? []) : [],
+        animations: options.includeAnimations
+          ? (item.animations ?? []).map(({ name, ...details }) => ({
+              name,
+              ...(options.includeAnimationDetails ? details : {}),
+            }))
+          : [],
         stateMachines: options.includeStateMachines ? (item.stateMachines ?? []) : [],
       }));
     }

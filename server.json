@@ -2,17 +2,17 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.KshKnsl/rive-vscode-mcp",
   "title": "Rive VS Code MCP",
-  "description": "Inspect Rive files for artboards, animations, state machines, and inputs.",
+  "description": "Read-only access to Rive files: list, inspect, compare, and export artboard metadata.",
   "repository": {
-    "url": "https://github.com/KshKnsl/rive-vscode-mcp",
+    "url": "https://github.com/KshKnsl/rive-mcp",
     "source": "github"
   },
-  "version": "1.1.2",
+  "version": "1.2.10",
   "packages": [
     {
       "registryType": "npm",
       "identifier": "rive-vscode-mcp-server",
-      "version": "1.1.2",
+      "version": "1.2.10",
       "transport": {
         "type": "stdio"
       },

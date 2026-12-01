@@ -88,6 +88,7 @@ test("exposes optional inspect parameters and returns compact tool text", async 
   assert.ok(tool?.inputSchema.properties.artboardName);
   assert.ok(tool?.inputSchema.properties.summary);
   assert.ok(tool?.inputSchema.properties.includeAnimations);
+  assert.ok(tool?.inputSchema.properties.includeAnimationDetails);
   assert.ok(tool?.inputSchema.properties.includeStateMachines);
   assert.deepEqual(tool.inputSchema.required, ["filePath"]);
 
@@ -114,6 +115,8 @@ test("rejects empty file paths and missing riv files", async () => {
     arguments: { filePath: "does-not-exist.riv" },
   });
   assert.equal(missing.isError, true);
+  assert.match(missing.content[0].text, /RIVE_MCP_ROOT=.*project/);
+  assert.match(missing.content[0].text, /Set rive-vscode-mcp\.mcpRoot to workspace/);
 });
 
 test("reports structuredContent only for successful inspections", async () => {
@@ -126,10 +129,124 @@ test("reports structuredContent only for successful inspections", async () => {
   assert.match(invalid.content[0].text, /^Could not inspect Rive file:/);
 });
 
-test("lists a single read-only inspect tool", async () => {
+test("lists read-only Rive MCP tools", async () => {
   const { tools } = await client.listTools();
-  assert.equal(tools.length, 1);
-  assert.equal(tools[0].name, "inspect_rive_file");
-  assert.equal(tools[0].annotations?.openWorldHint, false);
+  const names = tools.map((item) => item.name).sort();
+  assert.deepEqual(names, [
+    "compare_rive_files",
+    "export_rive_artboard",
+    "inspect_rive_file",
+    "list_rive_files",
+  ]);
+  for (const tool of tools) {
+    assert.equal(tool.annotations?.openWorldHint, false);
+    assert.equal(tool.annotations?.readOnlyHint, true);
+  }
+});
+
+test("list_rive_files returns project riv paths", async () => {
+  const fixtureSource = path.resolve("test/fixtures/sample-toggle-animation.riv");
+  const listed = path.join(projectDirectory, "listed.riv");
+  const { copyFile } = await import("node:fs/promises");
+  await copyFile(fixtureSource, listed);
+
+  const response = await client.callTool({
+    name: "list_rive_files",
+    arguments: {},
+  });
+  assert.notEqual(response.isError, true);
+  assert.ok(response.structuredContent.files.some((item) => item.filePath === "listed.riv"));
+  assert.match(response.content[0].text, /listed\.riv/);
+});
+
+test("list_rive_files gives a bounded path preview and narrowing guidance", async () => {
+  const { copyFile } = await import("node:fs/promises");
+  const fixtureSource = path.resolve("test/fixtures/sample-toggle-animation.riv");
+  const directory = path.join(projectDirectory, "many-rive-files");
+  await mkdir(directory);
+
+  try {
+    await Promise.all(
+      Array.from({ length: 12 }, (_, index) =>
+        copyFile(
+          fixtureSource,
+          path.join(directory, `asset-${String(index + 1).padStart(2, "0")}.riv`)
+        )
+      )
+    );
+
+    const response = await client.callTool({
+      name: "list_rive_files",
+      arguments: { pattern: "many-rive-files/*.riv" },
+    });
+    assert.notEqual(response.isError, true);
+    assert.equal(response.structuredContent.count, 12);
+    assert.match(response.content[0].text, /many-rive-files\/asset-01\.riv/);
+    assert.match(response.content[0].text, /many-rive-files\/asset-10\.riv/);
+    assert.doesNotMatch(response.content[0].text, /many-rive-files\/asset-11\.riv/);
+    assert.match(response.content[0].text, /narrow the search with a root-relative pattern/);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("inspect_rive_file accepts absolute paths inside the configured root", async () => {
+  const fixtureSource = path.resolve("test/fixtures/sample-toggle-animation.riv");
+  const target = path.join(projectDirectory, "absolute-path.riv");
+  const { copyFile } = await import("node:fs/promises");
+  await copyFile(fixtureSource, target);
+
+  const response = await client.callTool({
+    name: "inspect_rive_file",
+    arguments: { filePath: target, summary: true },
+  });
+  assert.notEqual(response.isError, true);
+  assert.equal(response.structuredContent.fileName, "absolute-path.riv");
+  assert.ok(response.structuredContent.artboards.length > 0);
+});
+
+test("export_rive_artboard requires a valid artboard", async () => {
+  const fixtureSource = path.resolve("test/fixtures/sample-toggle-animation.riv");
+  const target = path.join(projectDirectory, "export-target.riv");
+  const { copyFile } = await import("node:fs/promises");
+  await copyFile(fixtureSource, target);
+
+  const listResponse = await client.callTool({
+    name: "inspect_rive_file",
+    arguments: { filePath: "export-target.riv", summary: true },
+  });
+  assert.notEqual(listResponse.isError, true);
+  const artboardName = listResponse.structuredContent.artboards[0]?.name;
+  assert.ok(artboardName);
+
+  const exported = await client.callTool({
+    name: "export_rive_artboard",
+    arguments: { filePath: "export-target.riv", artboardName },
+  });
+  assert.notEqual(exported.isError, true);
+  assert.equal(exported.structuredContent.artboards.length, 1);
+  assert.equal(exported.structuredContent.artboards[0].name, artboardName);
+
+  const missing = await client.callTool({
+    name: "export_rive_artboard",
+    arguments: { filePath: "export-target.riv", artboardName: "__missing__" },
+  });
+  assert.equal(missing.isError, true);
+});
+
+test("compare_rive_files reports identical copies", async () => {
+  const fixtureSource = path.resolve("test/fixtures/sample-toggle-animation.riv");
+  const a = path.join(projectDirectory, "cmp-a.riv");
+  const b = path.join(projectDirectory, "cmp-b.riv");
+  const { copyFile } = await import("node:fs/promises");
+  await copyFile(fixtureSource, a);
+  await copyFile(fixtureSource, b);
+
+  const response = await client.callTool({
+    name: "compare_rive_files",
+    arguments: { filePathA: "cmp-a.riv", filePathB: "cmp-b.riv" },
+  });
+  assert.notEqual(response.isError, true);
+  assert.equal(response.structuredContent.identical, true);
 });
 
