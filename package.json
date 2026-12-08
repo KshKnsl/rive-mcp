@@ -101,9 +101,12 @@
     "test": "node --test"
   },
   "dependencies": {
+    "@2dimensions/flare-js": "^1.0.0",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "@rive-app/canvas": "^2.50.0",
     "@rive-app/canvas-advanced": "^2.50.0",
+    "node-gyp": "^13.1.0",
+    "rebuild": "^0.1.2",
     "smol-toml": "^1.9.1",
     "zod": "^4.6.7"
   },

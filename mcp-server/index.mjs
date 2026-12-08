@@ -26,7 +26,7 @@ const server = new McpServer(
   { name: "rive-vscode-mcp", version: extensionPackage.version },
   {
     instructions:
-      "Inspect Rive .riv files inside RIVE_MCP_ROOT (prefer a project folder, not home). For discovery, call list_rive_files with a narrow glob; responses are paginated with paths in text and structuredContent. Use a returned filePath with inspect_rive_file. Use export_rive_artboard or inspect summary=true to keep payloads small.",
+      "Inspect Rive .riv and legacy Flare .flr (JSON) files inside RIVE_MCP_ROOT (prefer a project folder, not home). list_rive_files discovers **/*.{riv,flr}. Use inspect_rive_file on returned paths. export_rive_artboard works for .riv; .flr has animation names only (no WASM timing). Use inspect summary=true to keep payloads small.",
   }
 );
 

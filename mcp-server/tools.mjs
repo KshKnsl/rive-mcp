@@ -34,6 +34,7 @@ const artboardSchema = z.object({
 const inspectResultSchema = {
   fileName: z.string(),
   sizeBytes: z.number(),
+  format: z.enum(["riv", "flr"]).optional(),
   artboards: z.array(artboardSchema),
 };
 
@@ -52,13 +53,13 @@ export function registerRiveTools(
     {
       title: "Inspect Rive file",
       description:
-        "Read metadata from a Rive .riv file: artboard names and dimensions, timeline animation names, and state machines with input names and types. Timing fields (durationFrames, framesPerSecond, durationSeconds, workStart, workEnd, loopType) are included only when includeAnimationDetails is true. filePath may be relative to the configured project root or an absolute path inside it.",
+        "Read metadata from a Rive .riv or legacy Flare .flr (JSON) file: artboards, animation names, and state machines where available. .riv timing fields are included only when includeAnimationDetails is true. filePath may be relative to the configured project root or absolute within it.",
       inputSchema: {
         filePath: z
           .string()
           .min(1)
           .describe(
-            "Path to a .riv file, relative to the configured root or absolute within it."
+            "Path to a .riv or .flr file, relative to the configured root or absolute within it."
           ),
         artboardName: z
           .string()
@@ -125,12 +126,12 @@ export function registerRiveTools(
     {
       title: "Export Rive artboard JSON",
       description:
-        "Return metadata for a single artboard in a .riv file (animation names and state machines). Set includeAnimationDetails to include animation timing fields. filePath may be relative to the configured project root or an absolute path inside it.",
+        "Return metadata for a single artboard in a .riv or .flr file. Animation timing details apply to .riv only (includeAnimationDetails). filePath may be relative to the configured project root or absolute within it.",
       inputSchema: {
         filePath: z
           .string()
           .min(1)
-          .describe("Path to a .riv file, relative to the configured root."),
+          .describe("Path to a .riv or .flr file, relative to the configured root."),
         artboardName: z
           .string()
           .min(1)
@@ -197,12 +198,12 @@ export function registerRiveTools(
     {
       title: "List Rive files",
       description:
-        "Discover .riv files under RIVE_MCP_ROOT. Prefer a narrow glob (e.g. **/assets/*.riv). The text response lists every path in the current page (not just a count). Paginated via limit/offset (default limit 50). Use filePath with inspect_rive_file.",
+        "Discover .riv and legacy .flr files under RIVE_MCP_ROOT. Default glob **/*.{riv,flr}. Prefer a narrow pattern when the root is large. Text lists every path on the page; use filePath with inspect_rive_file.",
       inputSchema: {
         pattern: z
           .string()
           .optional()
-          .describe('Glob relative to root. Default "**/*.riv" scans broadly; narrow when root is large.'),
+          .describe('Glob relative to root. Default "**/*.{riv,flr}". Use **/*.{riv,flr} or a narrower path.'),
         limit: z
           .number()
           .int()
@@ -272,16 +273,16 @@ export function registerRiveTools(
     {
       title: "Compare Rive files",
       description:
-        "Compare artboard names, dimensions, animations, and state machines between two .riv files under the project root.",
+        "Compare artboard names, dimensions, and animation names between two .riv or .flr files under the project root.",
       inputSchema: {
         filePathA: z
           .string()
           .min(1)
-          .describe("First .riv file path (relative to root or absolute within root)."),
+          .describe("First .riv or .flr path (relative to root or absolute within root)."),
         filePathB: z
           .string()
           .min(1)
-          .describe("Second .riv file path (relative to root or absolute within root)."),
+          .describe("Second .riv or .flr path (relative to root or absolute within root)."),
       },
       outputSchema: {
         identical: z.boolean(),

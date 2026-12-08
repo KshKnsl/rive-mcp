@@ -20,7 +20,7 @@ Open `.riv` files in a rich custom editor—play timelines, poke state-machine i
 
 | Tool | What it does |
 | --- | --- |
-| `list_rive_files` | Find `.riv` files under the project root (optional glob) |
+| `list_rive_files` | Find `.riv` and legacy `.flr` files under the project root (optional glob) |
 | `inspect_rive_file` | Artboards, animations, state machines, and inputs |
 | `export_rive_artboard` | Full JSON for one named artboard |
 | `compare_rive_files` | Diff artboards, animations, and state machines between two files |

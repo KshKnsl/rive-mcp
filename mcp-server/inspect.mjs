@@ -1,6 +1,12 @@
 import { readFile, realpath, stat } from "node:fs/promises";
 import path from "node:path";
 import { createRequire } from "node:module";
+import {
+  allowedExtensionsLabel,
+  assetFormatFromPath,
+  isRiveAssetExtension,
+} from "./asset-extensions.mjs";
+import { loadFlrInspection } from "./inspect-flr.mjs";
 
 const require = createRequire(import.meta.url);
 const runtimeDirectory = path.dirname(
@@ -40,7 +46,7 @@ export function createInspectService(rootPath) {
 
   async function resolveRiveFile(inputPath) {
     if (typeof inputPath !== "string" || inputPath.trim() === "") {
-      throw new Error("filePath must be a non-empty path to a .riv file.");
+      throw new Error(`filePath must be a non-empty path to a ${allowedExtensionsLabel()} file.`);
     }
 
     const requestedPath = path.isAbsolute(inputPath)
@@ -52,15 +58,15 @@ export function createInspectService(rootPath) {
     } catch (error) {
       if (error?.code === "ENOENT") {
         throw new Error(
-          `Rive file not found at ${requestedPath} (RIVE_MCP_ROOT=${rootPath}). Set rive-vscode-mcp.mcpRoot to workspace or configure RIVE_MCP_ROOT to the project directory.`
+          `Rive asset not found at ${requestedPath} (RIVE_MCP_ROOT=${rootPath}). Set rive-vscode-mcp.mcpRoot to workspace or configure RIVE_MCP_ROOT to the project directory.`
         );
       }
       throw error;
     }
     assertInsideRoot(resolvedPath);
 
-    if (path.extname(resolvedPath).toLowerCase() !== ".riv") {
-      throw new Error("The requested file must have a .riv extension.");
+    if (!isRiveAssetExtension(resolvedPath)) {
+      throw new Error(`The requested file must have a ${allowedExtensionsLabel()} extension.`);
     }
 
     const fileStats = await stat(resolvedPath);
@@ -160,6 +166,10 @@ export function createInspectService(rootPath) {
   }
 
   async function loadAndInspectFull(resolvedPath, fileStats) {
+    const format = assetFormatFromPath(resolvedPath);
+    if (format === "flr") {
+      return loadFlrInspection(resolvedPath, fileStats);
+    }
     const fullInspectOptions = {
       includeAnimations: true,
       includeStateMachines: true,
@@ -182,6 +192,7 @@ export function createInspectService(rootPath) {
       return {
         fileName: path.basename(resolvedPath),
         sizeBytes: fileStats.size,
+        format: "riv",
         artboards,
       };
     } finally {
@@ -239,6 +250,7 @@ export function createInspectService(rootPath) {
     return {
       fileName: full.fileName,
       sizeBytes: full.sizeBytes,
+      format: full.format ?? "riv",
       artboards,
     };
   }

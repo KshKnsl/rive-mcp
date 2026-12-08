@@ -18,12 +18,19 @@ test("listRiveFiles finds fixtures under root", async () => {
   const fixture = path.resolve("test/fixtures/sample-toggle-animation.riv");
   await cp(fixture, path.join(nested, "toggle.riv"));
   await cp(fixture, path.join(root, "top.riv"));
+  const flrFixture = path.resolve("test/fixtures/legacy-flare.flr");
+  await cp(flrFixture, path.join(root, "legacy.flr"));
 
   const { listRiveFiles } = createDiscoverService(root);
   const all = await listRiveFiles();
-  assert.equal(all.count, 2);
+  assert.equal(all.count, 3);
   assert.ok(all.files.some((item) => item.filePath === "top.riv"));
   assert.ok(all.files.some((item) => item.filePath === "pkg/anims/toggle.riv"));
+  assert.ok(all.files.some((item) => item.filePath === "legacy.flr"));
+
+  const flrOnly = await listRiveFiles({ pattern: "**/*.flr" });
+  assert.equal(flrOnly.count, 1);
+  assert.equal(flrOnly.files[0].filePath, "legacy.flr");
 
   const filtered = await listRiveFiles({ pattern: "pkg/**/*.riv" });
   assert.equal(filtered.count, 1);

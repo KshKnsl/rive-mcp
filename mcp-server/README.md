@@ -1,6 +1,6 @@
 # Rive MCP Server
 
-stdio MCP server for **Rive** `.riv` files. Agents use it to discover files in a repo, read artboard structure (animations, state machines, inputs), compare two assets, or pull JSON for a single artboard—without opening the Rive editor.
+stdio MCP server for **Rive** `.riv` files and legacy **Flare** `.flr` JSON exports. Agents use it to discover assets in a repo, read artboard structure (animations, state machines, inputs where present), compare two files, or pull JSON for a single artboard—without opening the Rive editor. `.flr` inspection is metadata-only (no WASM playback timing).
 
 ## Quick setup
 
@@ -50,7 +50,7 @@ Managed `rive` entries installed by this package are upgraded automatically. Cus
 
 | Tool | Description |
 | --- | --- |
-| `list_rive_files` | Glob under root (default `**/*.riv`) |
+| `list_rive_files` | Glob under root (default `**/*.{riv,flr}`) |
 | `inspect_rive_file` | Metadata for one file; optional `artboardName`, `summary` |
 | `export_rive_artboard` | One artboard, full JSON (`artboardName` required) |
 | `compare_rive_files` | Diff two files by artboard / animation / state machine |
@@ -65,7 +65,7 @@ Successful calls return a short text line in `content` and the full payload in `
 
 | Parameter | Default | Purpose |
 | --- | --- | --- |
-| `filePath` | required | `.riv` path relative to root or absolute path inside root |
+| `filePath` | required | `.riv` or `.flr` path relative to root or absolute path inside root |
 | `artboardName` | — | Return one artboard |
 | `includeAnimations` | `true` | Animation names |
 | `includeAnimationDetails` | `false` | Timing fields (`durationFrames`, `framesPerSecond`, `durationSeconds`, `workStart`, `workEnd`, `loopType`) |

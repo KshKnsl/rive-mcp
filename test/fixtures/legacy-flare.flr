@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "artboards": {
+    "type": "artboards",
+    "name": "Artboards",
+    "children": [
+      {
+        "type": "artboard",
+        "name": "Toggle",
+        "width": 120,
+        "height": 48,
+        "children": [
+          { "type": "animation", "name": "idle" },
+          { "type": "animation", "name": "active" }
+        ]
+      }
+    ]
+  }
+}

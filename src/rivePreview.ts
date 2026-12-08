@@ -231,7 +231,8 @@ export class RivePreviewProvider
     documentUri: vscode.Uri;
   } | undefined> {
     const editor = vscode.window.activeTextEditor;
-    if (!editor?.document.uri.fsPath.toLowerCase().endsWith(".riv")) {
+    const fsPath = editor?.document.uri.fsPath.toLowerCase() ?? "";
+    if (!fsPath.endsWith(".riv") && !fsPath.endsWith(".flr")) {
       return undefined;
     }
     const panels = Array.from(this.webviews.get(editor.document.uri));
@@ -245,7 +246,7 @@ export class RivePreviewProvider
     const active = await this.getActivePreviewPanel();
     if (!active) {
       await vscode.window.showWarningMessage(
-        "Open a .riv file in the Rive preview to copy its MCP inspect path."
+        "Open a .riv or .flr file in the editor to copy its MCP inspect path."
       );
       return;
     }
@@ -270,7 +271,7 @@ export class RivePreviewProvider
     const active = await this.getActivePreviewPanel();
     if (!active) {
       await vscode.window.showWarningMessage(
-        "Open a .riv file in the Rive preview to copy MCP context."
+        "Open a .riv or .flr file in the editor to copy MCP context."
       );
       return;
     }

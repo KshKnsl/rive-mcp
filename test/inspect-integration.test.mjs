@@ -28,7 +28,7 @@ test("resolveRiveFile rejects empty paths and non-riv extensions", async () => {
 
   await assert.rejects(() => inspectRiveFile(""), /non-empty path/);
   await assert.rejects(() => inspectRiveFile("   "), /non-empty path/);
-  await assert.rejects(() => inspectRiveFile("notes.txt"), /\.riv extension/);
+  await assert.rejects(() => inspectRiveFile("notes.txt"), /\.riv, \.flr/);
 });
 
 test("resolveRiveFile rejects missing files and directories", async () => {
@@ -36,7 +36,7 @@ test("resolveRiveFile rejects missing files and directories", async () => {
 
   await assert.rejects(
     () => inspectRiveFile("missing.riv"),
-    /Rive file not found .*missing\.riv.*RIVE_MCP_ROOT=.*project/
+    /Rive asset not found .*missing\.riv.*RIVE_MCP_ROOT=.*project/
   );
 
   await mkdir(path.join(projectDirectory, "folder.riv"), { recursive: true });

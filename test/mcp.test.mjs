@@ -65,7 +65,7 @@ test("publishes the read-only Rive inspection tool and rejects unsafe inputs", a
     arguments: { filePath: "notes.txt" },
   });
   assert.equal(wrongExtension.isError, true);
-  assert.match(wrongExtension.content[0].text, /\.riv extension/);
+  assert.match(wrongExtension.content[0].text, /\.riv, \.flr/);
 
   const escapedRoot = await client.callTool({
     name: "inspect_rive_file",

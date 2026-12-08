@@ -1,6 +1,7 @@
 import { readdir, realpath, stat } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { isRiveAssetExtension } from "./asset-extensions.mjs";
 
 const SKIP_DIR_NAMES = new Set([
   "node_modules",
@@ -64,7 +65,22 @@ export function globPatternToRegExp(pattern) {
 
 function isBroadPattern(pattern) {
   const normalized = (pattern ?? "").trim().toLowerCase();
-  return normalized === "" || normalized === "**/*.riv" || normalized === "*.riv";
+  return (
+    normalized === "" ||
+    normalized === "**/*.riv" ||
+    normalized === "*.riv" ||
+    normalized === "**/*.flr" ||
+    normalized === "*.flr" ||
+    normalized === "**/*.{riv,flr}" ||
+    normalized === "*.{riv,flr}"
+  );
+}
+
+function pathMatchesPattern(posixRelative, pattern) {
+  if (pattern === "**/*.{riv,flr}" || pattern === "*.{riv,flr}") {
+    return isRiveAssetExtension(posixRelative);
+  }
+  return globPatternToRegExp(pattern).test(posixRelative);
 }
 
 function shouldSkipDirectory(name) {
@@ -77,7 +93,7 @@ export function formatListRiveSummary(result) {
     ({ filePath, sizeBytes }) => `- ${filePath} (${sizeBytes} bytes)`
   );
   const lines = [
-    `${result.count} matching .riv file${result.count === 1 ? "" : "s"} under ${result.rootPath} (pattern: ${result.pattern}).`,
+    `${result.count} matching Rive asset file${result.count === 1 ? "" : "s"} (.riv / .flr) under ${result.rootPath} (pattern: ${result.pattern}).`,
   ];
   if (result.scanTruncated) {
     lines.push(
@@ -133,7 +149,7 @@ export function createDiscoverService(rootPath) {
         await walkRiveFiles(absolutePath, state);
         continue;
       }
-      if (!entry.isFile() || path.extname(entry.name).toLowerCase() !== ".riv") {
+      if (!entry.isFile() || !isRiveAssetExtension(entry.name)) {
         continue;
       }
       const relative = path.relative(state.root, absolutePath);
@@ -141,7 +157,7 @@ export function createDiscoverService(rootPath) {
         continue;
       }
       const posixRelative = relative.split(path.sep).join("/");
-      if (!state.matcher.test(posixRelative)) {
+      if (!pathMatchesPattern(posixRelative, state.pattern)) {
         continue;
       }
       let sizeBytes = 0;
@@ -155,14 +171,13 @@ export function createDiscoverService(rootPath) {
   }
 
   async function listRiveFiles({
-    pattern = "**/*.riv",
+    pattern = "**/*.{riv,flr}",
     limit,
     offset = 0,
     maxScan,
   } = {}) {
     const root = await resolvedRootPromise;
-    const normalizedPattern = pattern?.trim() || "**/*.riv";
-    const matcher = globPatternToRegExp(normalizedPattern);
+    const normalizedPattern = pattern?.trim() || "**/*.{riv,flr}";
     const broad = isBroadPattern(normalizedPattern);
     const largeRoot =
       root === homeRoot ||
@@ -175,7 +190,7 @@ export function createDiscoverService(rootPath) {
 
     const state = {
       root,
-      matcher,
+      pattern: normalizedPattern,
       scanCap,
       matches: [],
       scanTruncated: false,
