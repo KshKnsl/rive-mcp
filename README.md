@@ -2,7 +2,7 @@
 
 **Preview Rive in the editor. Feed structure to your AI.**
 
-Open `.riv` files in a rich custom editor—play timelines, poke state-machine inputs, align artboards over reference images—while a bundled MCP server gives Cursor, Copilot, Claude, and other clients accurate artboard metadata from your repo.
+Open `.riv` files in a rich custom editor—play timelines, poke state-machine inputs, align artboards over reference images. Legacy `.flr` (Flare JSON/binary) files use the Flare canvas runtime for the same style of preview (timelines; no Rive 2 state machines). A bundled MCP server gives Cursor, Copilot, Claude, and other clients accurate artboard metadata from your repo.
 
 ![Rive file preview in VS Code](https://raw.githubusercontent.com/KshKnsl/rive-mcp/main/preview.gif)
 

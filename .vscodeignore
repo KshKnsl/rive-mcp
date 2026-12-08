@@ -21,6 +21,14 @@ sample_rive_files/**
 file_rive-image-debug.html
 rive-image-debug.html
 
+node_modules/@2dimensions/flare-js/source/**
+node_modules/@2dimensions/flare-js/example/**
+node_modules/@2dimensions/flare-js/canvaskit/**
+node_modules/@2dimensions/flare-js/webpack.config.js
+node_modules/@2dimensions/flare-js/README.md
+node_modules/@2dimensions/flare-js/LICENSE
+node_modules/@2dimensions/flare-js/.jsbeautifyrc
+
 # Packaging: runtime dependency prune (stdio MCP + bundled preview only)
 node_modules/zod/compile.js
 node_modules/zod/compile.cjs

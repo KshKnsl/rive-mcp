@@ -1,7 +1,7 @@
 {
   "name": "rive-vscode-mcp",
   "displayName": "Rive VS Code MCP",
-  "description": "Custom editor for Rive (.riv) files: preview artboards, scrub timelines, and test state machines. Bundled MCP server lets assistants list, inspect, compare, and export artboard metadata from your project.",
+  "description": "Custom editor for Rive (.riv) and legacy Flare (.flr) files: preview artboards and scrub timelines. Bundled MCP server lets assistants list, inspect, compare, and export artboard metadata from your project.",
   "version": "1.2.12",
   "publisher": "kushkansal",
   "author": "Kush Kansal",
@@ -78,6 +78,9 @@
         "selector": [
           {
             "filenamePattern": "*.riv"
+          },
+          {
+            "filenamePattern": "*.flr"
           }
         ]
       }
@@ -86,7 +89,8 @@
       {
         "id": "rive",
         "extensions": [
-          ".riv"
+          ".riv",
+          ".flr"
         ]
       }
     ]

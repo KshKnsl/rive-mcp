@@ -231,7 +231,10 @@ export class RivePreviewProvider
     documentUri: vscode.Uri;
   } | undefined> {
     const editor = vscode.window.activeTextEditor;
-    const fsPath = editor?.document.uri.fsPath.toLowerCase() ?? "";
+    if (!editor) {
+      return undefined;
+    }
+    const fsPath = editor.document.uri.fsPath.toLowerCase();
     if (!fsPath.endsWith(".riv") && !fsPath.endsWith(".flr")) {
       return undefined;
     }
@@ -246,7 +249,7 @@ export class RivePreviewProvider
     const active = await this.getActivePreviewPanel();
     if (!active) {
       await vscode.window.showWarningMessage(
-        "Open a .riv or .flr file in the editor to copy its MCP inspect path."
+        "Open a .riv or .flr file with the Rive VS Code MCP preview to copy its MCP inspect path."
       );
       return;
     }
@@ -271,7 +274,7 @@ export class RivePreviewProvider
     const active = await this.getActivePreviewPanel();
     if (!active) {
       await vscode.window.showWarningMessage(
-        "Open a .riv or .flr file in the editor to copy MCP context."
+        "Open a .riv or .flr file with the Rive VS Code MCP preview to copy MCP context."
       );
       return;
     }
@@ -580,6 +583,7 @@ export class RivePreviewProvider
     webview: vscode.Webview,
     fileName: string
   ): string {
+    const isFlareFile = fileName.toLowerCase().endsWith(".flr");
     const nonce = crypto.randomBytes(16).toString("base64");
     // Local path to script and css for the webview
     const scriptUri = webview.asWebviewUri(
@@ -616,7 +620,36 @@ export class RivePreviewProvider
         "rive.wasm"
       )
     );
+    const flareRuntimeUri = webview.asWebviewUri(
+      vscode.Uri.joinPath(
+        this._context.extensionUri,
+        "node_modules",
+        "@2dimensions",
+        "flare-js",
+        "build",
+        "Flare.min.js"
+      )
+    );
+    const flarePreviewUri = webview.asWebviewUri(
+      vscode.Uri.joinPath(this._context.extensionUri, "assets", "flare-preview.js")
+    );
     const fileNameForScript = JSON.stringify(fileName).replace(/</g, "\\u003c");
+
+    const runtimeScripts = isFlareFile
+      ? `<script nonce="${nonce}" src="${flareRuntimeUri}"></script>
+          <script nonce="${nonce}" src="${flarePreviewUri}"></script>
+          <script nonce="${nonce}">
+            const vscode = acquireVsCodeApi();
+            initializeFlarePreview(${fileNameForScript}, vscode);
+          </script>`
+      : `<script nonce="${nonce}" src="${riveRuntimeUri}"></script>
+          <script nonce="${nonce}" src="${scriptUri}"></script>
+          <script nonce="${nonce}">
+            rive.RuntimeLoader.setWasmUrl(${JSON.stringify(riveWasmUri.toString())});
+            rive.RuntimeLoader.setWasmFallbackUrl(null);
+            const vscode = acquireVsCodeApi();
+            initializeRive(${fileNameForScript}, vscode);
+          </script>`;
 
     return `
         <!DOCTYPE html>
@@ -732,14 +765,7 @@ export class RivePreviewProvider
               <div id="toast" class="pointer-events-none fixed bottom-4 right-4 z-[5] translate-y-1.5 rounded-md border border-[color-mix(in_srgb,#4caf79_60%,transparent)] bg-[#27734c] px-3 py-2 text-[11px] text-white opacity-0 shadow-[0_5px_20px_rgb(0_0_0_/_25%)] transition-[opacity,transform] duration-150 ease-in-out" role="status" aria-live="polite"></div>
             </aside>
           </main>
-          <script nonce="${nonce}" src="${riveRuntimeUri}"></script>
-          <script nonce="${nonce}" src="${scriptUri}"></script>
-          <script nonce="${nonce}">
-            rive.RuntimeLoader.setWasmUrl(${JSON.stringify(riveWasmUri.toString())});
-            rive.RuntimeLoader.setWasmFallbackUrl(null);
-            const vscode = acquireVsCodeApi();
-            initializeRive(${fileNameForScript}, vscode);
-          </script>
+          ${runtimeScripts}
         </body>
       </html>`;
   }
