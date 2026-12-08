@@ -7,7 +7,7 @@ import { test } from "node:test";
 const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
 function listVsixRivPaths() {
-  const output = execFileSync("npx", ["-y", "@vscode/vsce", "ls"], {
+  const output = execFileSync("npx", ["-y", "@vscode/vsce", "ls", "--no-dependencies"], {
     cwd: repositoryRoot,
     encoding: "utf8",
     stdio: ["ignore", "pipe", "pipe"],

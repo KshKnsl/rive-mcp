@@ -28,6 +28,7 @@ node_modules/@2dimensions/flare-js/webpack.config.js
 node_modules/@2dimensions/flare-js/README.md
 node_modules/@2dimensions/flare-js/LICENSE
 node_modules/@2dimensions/flare-js/.jsbeautifyrc
+node_modules/npm/**
 
 # Packaging: runtime dependency prune (stdio MCP + bundled preview only)
 node_modules/zod/compile.js

@@ -180,7 +180,7 @@ jobs:
         run: |
           version="${{ steps.version.outputs.version }}"
           vsix="rive-vscode-mcp-${version}.vsix"
-          npx --yes @vscode/vsce package --out "$vsix"
+          npx --yes @vscode/vsce package --no-dependencies --out "$vsix"
           echo "path=$vsix" >> "$GITHUB_OUTPUT"
 
       - name: Publish to Visual Studio Marketplace
