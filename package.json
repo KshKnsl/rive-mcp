@@ -2,7 +2,7 @@
   "name": "rive-vscode-mcp",
   "displayName": "Rive VS Code MCP",
   "description": "Custom editor for Rive (.riv) and legacy Flare (.flr) files: preview artboards and scrub timelines. Bundled MCP server lets assistants list, inspect, compare, and export artboard metadata from your project.",
-  "version": "1.2.13",
+  "version": "1.2.14",
   "publisher": "kushkansal",
   "author": "Kush Kansal",
   "license": "MIT",
