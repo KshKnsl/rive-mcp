@@ -603,32 +603,13 @@ export class RivePreviewProvider
     );
 
     const riveRuntimeUri = webview.asWebviewUri(
-      vscode.Uri.joinPath(
-        this._context.extensionUri,
-        "node_modules",
-        "@rive-app",
-        "canvas",
-        "rive.js"
-      )
+      vscode.Uri.joinPath(this._context.extensionUri, "assets", "rive.js")
     );
     const riveWasmUri = webview.asWebviewUri(
-      vscode.Uri.joinPath(
-        this._context.extensionUri,
-        "node_modules",
-        "@rive-app",
-        "canvas",
-        "rive.wasm"
-      )
+      vscode.Uri.joinPath(this._context.extensionUri, "assets", "rive.wasm")
     );
     const flareRuntimeUri = webview.asWebviewUri(
-      vscode.Uri.joinPath(
-        this._context.extensionUri,
-        "node_modules",
-        "@2dimensions",
-        "flare-js",
-        "build",
-        "Flare.min.js"
-      )
+      vscode.Uri.joinPath(this._context.extensionUri, "assets", "Flare.min.js")
     );
     const flarePreviewUri = webview.asWebviewUri(
       vscode.Uri.joinPath(this._context.extensionUri, "assets", "flare-preview.js")

@@ -6,7 +6,7 @@ import { test } from "node:test";
 
 const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
-function listVsixRivPaths() {
+function listVsixPaths() {
   const output = execFileSync("npx", ["-y", "@vscode/vsce", "ls", "--no-dependencies"], {
     cwd: repositoryRoot,
     encoding: "utf8",
@@ -15,7 +15,11 @@ function listVsixRivPaths() {
   return output
     .split("\n")
     .map((line) => line.trim())
-    .filter((line) => line.endsWith(".riv"));
+    .filter(Boolean);
+}
+
+function listVsixRivPaths() {
+  return listVsixPaths().filter((line) => line.endsWith(".riv"));
 }
 
 function listNpmPackRivPaths() {
@@ -37,6 +41,21 @@ test("VSIX package excludes all .riv files", () => {
     [],
     `expected no .riv files in VSIX listing, found:\n${rivFiles.join("\n")}`
   );
+});
+
+test("VSIX package includes webview preview runtimes under assets", () => {
+  const paths = new Set(listVsixPaths());
+  for (const required of [
+    "assets/rive.js",
+    "assets/rive.wasm",
+    "assets/Flare.min.js",
+    "assets/flare-preview.js",
+  ]) {
+    assert.ok(
+      paths.has(required),
+      `expected VSIX listing to include ${required}`
+    );
+  }
 });
 
 test("npm package for rive-vscode-mcp-server excludes all .riv files", () => {

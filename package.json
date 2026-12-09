@@ -96,10 +96,10 @@
     ]
   },
   "scripts": {
-    "postinstall": "node ./scripts/prune-transitive-npm.mjs",
+    "postinstall": "node ./scripts/prune-transitive-npm.mjs && node ./scripts/copy-webview-runtimes.mjs",
     "vscode:prepublish": "npm run compile",
     "build:css": "node ./scripts/build-css.mjs",
-    "compile": "npm run build:css && tsc -p ./",
+    "compile": "npm run build:css && node ./scripts/copy-webview-runtimes.mjs && tsc -p ./",
     "watch:css": "node ./scripts/build-css.mjs --watch",
     "watch": "tsc -w -p ./",
     "mcp": "node ./mcp.mjs",

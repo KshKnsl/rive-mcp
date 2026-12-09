@@ -1,3 +1,6 @@
 out
 node_modules
 sample_rive_files
+assets/rive.js
+assets/rive.wasm
+assets/Flare.min.js
